@@ -277,6 +277,7 @@ fastrpc_domains_per_device = {
         "qrb2210-rb1": ["adsp"],
         "shikra-iqs-evk": ["cdsp"],
         "sm8750-mtp": ["adsp", "cdsp"],
+        "talos-lyra-evk": ["adsp", "cdsp"],
     },
 }
 
