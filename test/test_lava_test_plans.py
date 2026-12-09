@@ -269,7 +269,6 @@ fastrpc_domains_per_device = {
         "lemans-evk": ["adsp", "cdsp", "cdsp1", "gdsp0", "gdsp1"],
         "mahua-crd": ["adsp", "cdsp"],
         "monaco-evk": ["adsp", "cdsp", "gdsp0"],
-        "qcs615-ride": ["adsp", "cdsp"],
         "qcs8300-ride": ["adsp", "cdsp", "gdsp0"],
         "shikra-iqs-evk": ["cdsp"],
         "sm8750-mtp": ["adsp", "cdsp"],
