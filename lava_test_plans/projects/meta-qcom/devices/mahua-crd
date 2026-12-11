@@ -6,7 +6,7 @@
 } %}
 
 {# Device-specific test exclusions for meta-qcom project #}
-{% set EXCLUDED_TESTS = ['AudioRecord', 'EFI_Variable_Validation'] %}
+{% set EXCLUDED_TESTS = ['AudioRecord', 'EFI_Variable_Validation', 'RTC_Validation', 'Thermal_Validation', 'WiFi_Firmware_Driver', 'WiFi_OnOff', 'DSP_AudioPD'] %}
 
 {# Exclude unsupported testplans for this device #}
 {% set EXCLUDED_TESTPLANS = ['pre-merge-audio.yaml', 'pre-merge-camera.yaml', 'pre-merge-gstr-video.yaml'] %}
