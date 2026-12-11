@@ -169,6 +169,11 @@ runs:
           github-token: ${{ inputs.gh_token }}
           run-id: ${{ inputs.build_id }}
           pattern: build-url_*_${{ inputs.distro_name }}
+          # download-artifact extracts each artifact into a directory named
+          # after it only when the pattern matches more than one, so merge
+          # them to find a file in the same place however many builds match
+          path: ${{ runner.temp }}/build-urls
+          merge-multiple: true
 
       - name: Run lava-test-plans
         id: lava-test-plans
@@ -280,14 +285,13 @@ runs:
 
             BUILD_URL="${INPUTS_BUILD_URL}"
             if [ -n "${INPUTS_BUILD_ID}" ]; then
-              # dir name and file name are the same as we're downloading multiple files
               BUILD_URL_MACHINE="${MACHINE}"
               case "${MACHINE}" in
                 dragonboard-410c|dragonboard-820c)
                   BUILD_URL_MACHINE="qcom-armv8a"
                   ;;
               esac
-              BUILD_URL_FILE="${GITHUB_WORKSPACE}/build-url_${BUILD_URL_MACHINE}_${INPUTS_DISTRO_NAME}/build-url_${BUILD_URL_MACHINE}_${INPUTS_DISTRO_NAME}"
+              BUILD_URL_FILE="${RUNNER_TEMP}/build-urls/build-url_${BUILD_URL_MACHINE}_${INPUTS_DISTRO_NAME}"
               echo "${BUILD_URL_FILE}"
               BUILD_URL=""
               if [ -f "${BUILD_URL_FILE}" ]; then
