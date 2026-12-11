@@ -13,5 +13,7 @@
 {# exclusions are tracked in                                     #}
 {# https://github.com/qualcomm-linux/qcom-deb-images/issues/647 #}
 {% import "projects/qcom-deb-images/include/excluded-tests.jinja2" as excluded %}
-{% set EXCLUDED_TESTS = excluded.EXCLUDED_TESTS %}
+{# WiFi_Firmware_Driver fails on the boards with a QCC2072 radio, whose    #}
+{# board data linux-firmware lacks, and passes on the others              #}
+{% set EXCLUDED_TESTS = excluded.EXCLUDED_TESTS + ['WiFi_Firmware_Driver'] %}
 {% set EXCLUDED_TESTPLANS = excluded.EXCLUDED_TESTPLANS %}

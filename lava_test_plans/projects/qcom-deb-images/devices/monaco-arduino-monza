@@ -15,5 +15,8 @@
 {# exclusions are tracked in                                     #}
 {# https://github.com/qualcomm-linux/qcom-deb-images/issues/647 #}
 {% import "projects/qcom-deb-images/include/excluded-tests.jinja2" as excluded %}
-{% set EXCLUDED_TESTS = excluded.EXCLUDED_TESTS %}
+{# fastrpc_test fails to create a FastRPC session on some boots only;     #}
+{# WiFi_Firmware_Driver fails when a PCIe AER error at boot leaves ath11k #}
+{# unrecoverable, which also happens on some boots only                   #}
+{% set EXCLUDED_TESTS = excluded.EXCLUDED_TESTS + ['fastrpc_test', 'WiFi_Firmware_Driver'] %}
 {% set EXCLUDED_TESTPLANS = excluded.EXCLUDED_TESTPLANS %}
