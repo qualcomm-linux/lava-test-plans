@@ -24,6 +24,12 @@
 {% set qdl_ramdump_enable = qdl_ramdump_enable|default(true) %}
 {% set qdl_ramdump_timeout = qdl_ramdump_timeout|default(1800) %}
 
+{# Board variant: meta-qcom writes variants/<name> into the qcomflash bundle, #}
+{# holding that board's CDT and XMLs that flash the bundle's images (see      #}
+{# meta-qcom docs/flashing.md, "Board variants"). Only the bundle-root stage  #}
+{# has a variant directory.                                                   #}
+{% set qdl_variant = qdl_variant|default("") %}
+
 {# multistage flashing: ordered list of stages, each flashed via a qdl boot. #}
 {# "path" is appended to qdl_image_dir; an empty path uses qdl_image_dir.     #}
 {% set qdl_stages = qdl_stages|default([
@@ -61,7 +67,7 @@
     firehose_program: "{{ firehose_program }}"
     rawprogram: "{{ stage.rawprogram }}"
     patch: "{{ stage.patch }}"
-    path: "{{ qdl_image_dir }}{% if stage.path %}/{{ stage.path }}{% endif %}"
+    path: "{{ qdl_image_dir }}{% if stage.path %}/{{ stage.path }}{% elif qdl_variant %}/variants/{{ qdl_variant }}{% endif %}"
     storage: "{{ stage.storage }}"
     debug: {{ qdl_debug | lower }}
     {% if qdl_ramdump_enable %}
