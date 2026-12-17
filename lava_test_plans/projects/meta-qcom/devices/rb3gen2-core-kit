@@ -7,3 +7,8 @@
 
 {# Device-specific test exclusions for meta-qcom project #}
 {% set EXCLUDED_TESTS = ["Ethernet_Basic_Validation"] %}
+
+{# Flash the vision mezzanine CDT for camera jobs #}
+{% if ENABLE_CAMERA_POSTPROCESS|default(false) %}
+{% set qdl_variant = "vision-kit" %}
+{% endif %}
