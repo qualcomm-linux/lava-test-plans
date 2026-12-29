@@ -7,12 +7,16 @@
 {# SUSPEND_MODE is written to /sys/power/mem_sleep before the suspend;    #}
 {# "default" keeps the kernel's. A mode the kernel does not list there    #}
 {# fails the job before the suspend. BOOT_OS_PROMPT is the shell prompt.  #}
+{# INHIBIT_POWER_KEY: seconds Pre_Suspend_Check keeps systemd-logind from  #}
+{# handling the power key, so that a wake_up that presses it does not      #}
+{# power the board off; empty for images without systemd-inhibit.         #}
 {% set test_name = "suspend-resume" %}
 {% set mode = SUSPEND_MODE|default("default") %}
+{% set inhibit_power_key = INHIBIT_POWER_KEY|default("300")|string %}
 {% set test_timeout = 20 %}
 {% set user_commands_timeout = user_commands_timeout|default(2) %}
 
-{% macro testkit(name, path, expected) %}
+{% macro testkit(name, path, expected, inhibit="") %}
 - test:
     timeout:
       minutes: 5
@@ -34,6 +38,9 @@
 {% endif %}
       parameters:
         SUSPEND_MODE: {{ mode }}
+{% if inhibit %}
+        INHIBIT_POWER_KEY: {{ inhibit|tojson }}
+{% endif %}
       expected:
       - {{ expected }}
 {% endmacro %}
@@ -47,7 +54,7 @@
 {% set shell_prompts = [shell_prompts] if shell_prompts is string else shell_prompts %}
 {# The boot accepts this fallback too (include/boot_target/boot_os_prompt.jinja2). #}
 {% set shell_prompts = shell_prompts + ["root@(.*):[/~]#"] %}
-{{ testkit("pre-suspend-check-" ~ mode, "Runner/suites/Kernel/Baseport/Pre_Suspend_Check/Pre_Suspend_Check.yaml", "Pre_Suspend_Check_" ~ mode) }}
+{{ testkit("pre-suspend-check-" ~ mode, "Runner/suites/Kernel/Baseport/Pre_Suspend_Check/Pre_Suspend_Check.yaml", "Pre_Suspend_Check_" ~ mode, inhibit_power_key) }}
 {# The suspend runs in the background, five seconds later, so that the  #}
 {# console stays usable. The kernel's "PM: suspend entry" confirms that #}
 {# the suspend started; the console loglevel is raised for the cycle so #}

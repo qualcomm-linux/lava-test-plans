@@ -76,6 +76,12 @@ wakes the board (a power button press or an equivalent lab signal), and
 `wait_resume`, a delay. Devices without them exclude the test plan with
 `EXCLUDED_TESTPLANS`.
 
+systemd-logind powers the board off on a power button press by default, so
+`Pre_Suspend_Check` takes a `systemd-inhibit` lock on the power key for
+`INHIBIT_POWER_KEY` seconds (default 300, enough for the whole cycle).
+Set it to an empty string for images without `systemd-inhibit`, where the
+lock would fail the `power-key-inhibited` check.
+
 ## Tests that need lab setup
 
 Some entries carry an `include` condition and only end up in the job when the

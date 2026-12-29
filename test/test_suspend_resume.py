@@ -101,7 +101,7 @@ def test_testkit_definitions(_resolve, tmp_path):
             "path": f"{suite}/Pre_Suspend_Check/Pre_Suspend_Check.yaml",
             "repository": testkit,
             "revision": "suspend",
-            "parameters": {"SUSPEND_MODE": "s2idle"},
+            "parameters": {"SUSPEND_MODE": "s2idle", "INHIBIT_POWER_KEY": "300"},
             "expected": ["Pre_Suspend_Check_s2idle"],
         },
         {
@@ -114,6 +114,19 @@ def test_testkit_definitions(_resolve, tmp_path):
             "expected": ["Resume_Check_s2idle"],
         },
     ]
+
+
+@patch("lava_test_plans.__main__.resolve_git_revision", return_value=None)
+def test_inhibit_power_key(_resolve, tmp_path):
+    # The power key lock length can be changed, or the lock left out for
+    # images without systemd-inhibit; Resume_Check never takes it.
+    job = render(tmp_path, "deep", "INHIBIT_POWER_KEY: 600\n")
+    pre, resume = definitions(job)
+    assert pre["parameters"]["INHIBIT_POWER_KEY"] == "600"
+    assert "INHIBIT_POWER_KEY" not in resume["parameters"]
+    job = render(tmp_path, "deep", "INHIBIT_POWER_KEY: ''\n")
+    for d in definitions(job):
+        assert d["parameters"] == {"SUSPEND_MODE": "deep"}
 
 
 @patch("lava_test_plans.__main__.resolve_git_revision", return_value="0123abc")
