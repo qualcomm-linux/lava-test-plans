@@ -10,5 +10,5 @@
 
 {# Flash the vision mezzanine CDT for camera jobs #}
 {% if ENABLE_CAMERA_POSTPROCESS|default(false) %}
-{% set qdl_variant = "vision-kit" %}
+{% set build_variant = "vision-kit" %}
 {% endif %}
