@@ -57,6 +57,8 @@
       revision: {{ TEST_DEFINITIONS_REVISION }}
 {% endif %}
 {% endif %}
+{# Kernel messages can split a result printed on the console. #}
+      lava-signal: kmsg
       parameters:
         SUSPEND_MODE: {{ mode }}
 {% if inhibit %}
