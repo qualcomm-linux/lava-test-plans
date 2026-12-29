@@ -92,6 +92,7 @@
 {# The boot accepts this fallback too (include/boot_target/boot_os_prompt.jinja2). #}
 {% set shell_prompts = shell_prompts + ["root@(.*):[/~]#"] %}
 {% for mode in modes %}
+{% set cycle = wake_source ~ "-" ~ mode %}
 {{ testkit("pre-suspend-check-" ~ mode, "Runner/suites/Kernel/Baseport/Pre_Suspend_Check/Pre_Suspend_Check.yaml", mode, "Pre_Suspend_Check_" ~ mode, inhibit_power_key) }}
 {# The suspend runs in the background, five seconds later, so that the  #}
 {# console stays usable. The kernel's "PM: suspend entry" confirms that #}
@@ -103,14 +104,15 @@
 {# sync comes first, as a long flush must not eat into the RTC alarm. An  #}
 {# RTC wake clears rtc0's alarm and sets it after the sync, once the mode #}
 {# is known to be offered; a board without a settable alarm fails the job #}
-{# instead.                                                               #}
+{# instead. The step names carry the wake source as well as the mode, so  #}
+{# that the results of the button and rtc jobs of a device stay apart.    #}
 - test:
     interactive:
-    - name: suspend-{{ mode }}
+    - name: suspend-{{ cycle }}
       prompts:
       - 'PM: suspend entry'
       script:
-      - name: suspend-{{ mode }}-entry
+      - name: suspend-{{ cycle }}-entry
         command: '(sleep 5; {% if mode != "default" %}grep -qw {{ mode }} /sys/power/mem_sleep || { echo "lava-suspend-unsupported-$((2 + 1)): $(cat /sys/power/mem_sleep)"; exit; }; {% endif %}sync; {% if wake_source == "rtc" %}W=/sys/class/rtc/rtc0/wakealarm; [ -w $W ] && echo 0 > $W && echo +{{ rtc_wake_seconds }} > $W || { echo "lava-rtc-unavailable-$((2 + 1)): $(ls /sys/class/rtc)"; exit; }; {% endif %}read level rest < /proc/sys/kernel/printk; echo 7 > /proc/sys/kernel/printk; {% if mode != "default" %}echo {{ mode }} > /sys/power/mem_sleep && {% endif %}echo mem > /sys/power/state; ret=$?; echo $level > /proc/sys/kernel/printk; [ $ret = 0 ] && echo "lava-resumed-$((2 + 1))" || echo "lava-suspend-failed-$((2 + 1))") &'
         failures:
 {% if mode != "default" %}
@@ -146,11 +148,11 @@
 {% endif %}
 - test:
     interactive:
-    - name: resume-{{ mode }}
+    - name: resume-{{ cycle }}
       prompts:
       - 'lava-resumed-3'
       script:
-      - name: resume-{{ mode }}-returned
+      - name: resume-{{ cycle }}-returned
         command:
         failures:
         - message: 'lava-suspend-failed-3'
@@ -158,13 +160,13 @@
           error: 'echo mem > /sys/power/state failed'
 {# The test shell waits for the last prompts an interactive step set: #}
 {# hand it the shell prompt again.                                     #}
-    - name: shell-{{ mode }}
+    - name: shell-{{ cycle }}
       prompts:
 {% for prompt in shell_prompts %}
       - {{ prompt|tojson }}
 {% endfor %}
       script:
-      - name: shell-{{ mode }}-prompt
+      - name: shell-{{ cycle }}-prompt
         command: ''
     timeout:
 {% if wake_source == "rtc" %}

@@ -67,12 +67,12 @@ def test_default_mode(tmp_path):
     job = render(tmp_path)
     assert steps(job) == [
         "pre-suspend-check-default",
-        "suspend-default",
+        "suspend-button-default",
         "wait_resume",
         "wake_up",
         "wait_resume",
-        "resume-default",
-        "shell-default",
+        "resume-button-default",
+        "shell-button-default",
         "resume-check-default",
     ]
     (command,) = suspend_commands(job)
@@ -276,6 +276,24 @@ def test_sync_before_rtc_alarm(tmp_path):
     assert command.index("sync;") < command.index("echo 0 > $W")
 
 
+@pytest.mark.parametrize("wake", ["button", "rtc"])
+def test_step_names_carry_the_wake_source(tmp_path, wake):
+    # The PR summary merges the jobs of a device by test name: the button
+    # and rtc jobs of a mode must not report the same step results.
+    job = render(tmp_path, "deep", f"WAKE_SOURCE: {wake}\n")
+    scripts = [
+        s["name"]
+        for action in job["actions"]
+        for i in action.get("test", {}).get("interactive", [])
+        for s in i["script"]
+    ]
+    assert scripts == [
+        f"suspend-{wake}-deep-entry",
+        f"resume-{wake}-deep-returned",
+        f"shell-{wake}-deep-prompt",
+    ]
+
+
 def test_prompt_without_boot_os_prompt(tmp_path):
     # A device without a BOOT_OS_PROMPT boots on the fallback prompt; the
     # hand-back step must wait for it as well.
@@ -303,9 +321,9 @@ def test_rtc_wake(tmp_path):
     job = render(tmp_path, "s2idle", "WAKE_SOURCE: rtc\n")
     assert steps(job) == [
         "pre-suspend-check-s2idle",
-        "suspend-s2idle",
-        "resume-s2idle",
-        "shell-s2idle",
+        "suspend-rtc-s2idle",
+        "resume-rtc-s2idle",
+        "shell-rtc-s2idle",
         "resume-check-s2idle",
     ]
     assert job["job_name"].endswith("-suspend-resume-rtc-s2idle")
@@ -330,7 +348,7 @@ def test_rtc_wake(tmp_path):
         a["test"]
         for a in job["actions"]
         if any(
-            i["name"] == "resume-s2idle"
+            i["name"] == "resume-rtc-s2idle"
             for i in a.get("test", {}).get("interactive", [])
         )
     ]
@@ -397,19 +415,19 @@ def test_no_rtc_alarm_stops_before_the_suspend(tmp_path):
 CYCLE = {
     "button": [
         "pre-suspend-check-{}",
-        "suspend-{}",
+        "suspend-button-{}",
         "wait_resume",
         "wake_up",
         "wait_resume",
-        "resume-{}",
-        "shell-{}",
+        "resume-button-{}",
+        "shell-button-{}",
         "resume-check-{}",
     ],
     "rtc": [
         "pre-suspend-check-{}",
-        "suspend-{}",
-        "resume-{}",
-        "shell-{}",
+        "suspend-rtc-{}",
+        "resume-rtc-{}",
+        "shell-rtc-{}",
         "resume-check-{}",
     ],
 }
