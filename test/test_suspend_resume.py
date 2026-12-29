@@ -380,3 +380,184 @@ def test_no_rtc_alarm_stops_before_the_suspend(tmp_path):
     assert out == "lava-rtc-unavailable-3: rtc0\n"
     assert read["/sys/power/state"] == ""
     assert read["/sys/power/mem_sleep"] == "s2idle [deep]\n"
+
+
+CYCLE = {
+    "button": [
+        "pre-suspend-check-{}",
+        "suspend-{}",
+        "wait_resume",
+        "wake_up",
+        "wait_resume",
+        "resume-{}",
+        "shell-{}",
+        "resume-check-{}",
+    ],
+    "rtc": [
+        "pre-suspend-check-{}",
+        "suspend-{}",
+        "resume-{}",
+        "shell-{}",
+        "resume-check-{}",
+    ],
+}
+
+
+@pytest.mark.parametrize("wake", ["button", "rtc"])
+def test_one_cycle_per_mode(tmp_path, wake):
+    # SUSPEND_MODES lists the modes per wake source: a cycle per mode, in
+    # its order, each reporting results named after its mode, with time
+    # for every cycle.
+    job = render(
+        tmp_path,
+        extra_variables=(
+            f"WAKE_SOURCE: {wake}\n"
+            "SUSPEND_MODES:\n  button: [s2idle, deep]\n  rtc: [s2idle, deep]\n"
+        ),
+    )
+    assert steps(job) == [s.format("s2idle") for s in CYCLE[wake]] + [
+        s.format("deep") for s in CYCLE[wake]
+    ]
+    first, second = suspend_commands(job)
+    assert "echo s2idle > /sys/power/mem_sleep" in first
+    assert "echo deep > /sys/power/mem_sleep" in second
+    assert [d["expected"] for d in definitions(job)] == [
+        ["Pre_Suspend_Check_s2idle"],
+        ["Resume_Check_s2idle"],
+        ["Pre_Suspend_Check_deep"],
+        ["Resume_Check_deep"],
+    ]
+    single = render(tmp_path, "s2idle", f"WAKE_SOURCE: {wake}\n")
+    assert job["timeouts"]["job"]["minutes"] == (
+        single["timeouts"]["job"]["minutes"] + 20
+    )
+
+
+def test_modes_follow_the_wake_source(tmp_path):
+    modes = "SUSPEND_MODES:\n  button: [s2idle]\n  rtc: [deep]\n"
+    job = render(tmp_path, extra_variables=modes)
+    assert [d["name"] for d in definitions(job)] == [
+        "pre-suspend-check-s2idle",
+        "resume-check-s2idle",
+    ]
+    job = render(tmp_path, extra_variables="WAKE_SOURCE: rtc\n" + modes)
+    assert [d["name"] for d in definitions(job)] == [
+        "pre-suspend-check-deep",
+        "resume-check-deep",
+    ]
+
+
+def test_no_modes_for_the_wake_source_tests_default(tmp_path):
+    job = render(
+        tmp_path, extra_variables="WAKE_SOURCE: rtc\nSUSPEND_MODES:\n  button: [deep]\n"
+    )
+    assert [d["name"] for d in definitions(job)] == [
+        "pre-suspend-check-default",
+        "resume-check-default",
+    ]
+
+
+def test_suspend_mode_overrides_the_list(tmp_path):
+    job = render(tmp_path, "deep", "SUSPEND_MODES:\n  button: [s2idle, shallow]\n")
+    assert [d["name"] for d in definitions(job)] == [
+        "pre-suspend-check-deep",
+        "resume-check-deep",
+    ]
+
+
+def render_fails(tmp_path, caplog, variables):
+    extra = tmp_path / "modes.yaml"
+    extra.write_text(variables)
+    sys.argv = shlex.split(
+        f'lava_test_plans --dry-run --dry-run-path "{tmp_path}" '
+        f'--variables variables.ini "{extra}" --device-type qrb5165-rb5 '
+        "--test-case suspend-resume.yaml"
+    )
+    assert main() == 1
+    assert not (tmp_path / "qrb5165-rb5" / "suspend-resume.yaml").exists()
+    return caplog.text
+
+
+def test_unknown_mode_in_the_list_fails_generation(tmp_path, caplog):
+    log = render_fails(tmp_path, caplog, "SUSPEND_MODES:\n  button: [s2idle, mem]\n")
+    assert "SUSPEND_MODE: unknown mode 'mem'" in log
+
+
+def test_repeated_mode_fails_generation(tmp_path, caplog):
+    log = render_fails(tmp_path, caplog, "SUSPEND_MODES:\n  button: [deep, deep]\n")
+    assert "SUSPEND_MODES: mode 'deep' is listed more than once" in log
+
+
+def test_mode_string_instead_of_list_fails_generation(tmp_path, caplog):
+    log = render_fails(tmp_path, caplog, "SUSPEND_MODES:\n  button: s2idle\n")
+    assert "SUSPEND_MODES: expected a list of modes for 'button'" in log
+
+
+def test_list_instead_of_mapping_fails_generation(tmp_path, caplog):
+    log = render_fails(tmp_path, caplog, "SUSPEND_MODES: [s2idle]\n")
+    assert "SUSPEND_MODES: expected a mapping of wake source to modes" in log
+
+
+# Modes the suspend-resume test case covers on each target, per project and
+# wake source, from the linux-qcom 6.18 results in qcom-linux-testkit #629.
+# Targets that are not listed test the kernel's default mode.
+LEMANS = {"button": ["s2idle"], "rtc": ["s2idle"]}
+QCS9100 = {"button": ["s2idle", "deep"], "rtc": ["s2idle", "deep"]}
+HAMOA = {"button": ["s2idle", "deep"]}
+PURWA = {"button": ["s2idle"]}
+MONACO_EVK = {"rtc": ["deep"]}
+RB3GEN2 = {"button": ["s2idle", "deep"], "rtc": ["deep"]}
+RB1 = {"button": ["s2idle"], "rtc": ["s2idle"]}
+SHIKRA = {"button": ["s2idle", "deep"], "rtc": ["s2idle", "deep"]}
+suspend_modes_per_device = {
+    "meta-qcom": {
+        "iq-9075-evk": LEMANS,
+        "qcs9100-ride": QCS9100,
+        "qcs9100-ride-sx": QCS9100,
+        "iq-x7181-evk": HAMOA,
+        "iq-x5121-evk": PURWA,
+        "purwa-iot-evk": PURWA,
+        "iq-8275-evk": MONACO_EVK,
+        "rb3gen2-core-kit": RB3GEN2,
+        "rb1-core-kit": RB1,
+        "shikra-evk": SHIKRA,
+    },
+    "qcom-deb-images": {
+        "lemans-evk": LEMANS,
+        "qcs9100-ride-r3": QCS9100,
+        "hamoa-iot-evk": HAMOA,
+        "purwa-iot-evk": PURWA,
+        "monaco-evk": MONACO_EVK,
+        "qcs6490-rb3gen2": RB3GEN2,
+        "qrb2210-rb1": RB1,
+        "shikra-iqs-evk": SHIKRA,
+    },
+}
+
+
+@pytest.mark.parametrize(
+    "project,device_name,wake,expected_modes",
+    [
+        (project, device_name, wake, modes.get(wake, ["default"]))
+        for project, devices in sorted(suspend_modes_per_device.items())
+        for device_name, modes in sorted(devices.items())
+        for wake in ("button", "rtc")
+    ],
+)
+def test_suspend_modes_per_device(project, device_name, wake, expected_modes, tmp_path):
+    device = f"projects/{project}/devices/{device_name}"
+    extra = tmp_path / "wake.yaml"
+    extra.write_text(f"WAKE_SOURCE: {wake}\n")
+    sys.argv = shlex.split(
+        f'lava_test_plans --dry-run --dry-run-path "{tmp_path}" '
+        f'--variables "variables.ini" "{extra}" '
+        f'--testplan-device-path "lava_test_plans/projects/{project}/devices" '
+        f'--device-type "{device}" --test-case suspend-resume.yaml'
+    )
+    assert main() == 0
+    job = YAML(typ="safe").load(open(tmp_path / device / "suspend-resume.yaml"))
+    assert [d["name"] for d in definitions(job)] == [
+        f"{check}-{mode}"
+        for mode in expected_modes
+        for check in ("pre-suspend-check", "resume-check")
+    ]

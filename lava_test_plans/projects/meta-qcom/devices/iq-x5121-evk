@@ -1,5 +1,13 @@
 {% extends "devices/purwa-iot-evk" %}
 
+{# Device-specific values exported to testcase templates #}
+{# SUSPEND_MODES: the modes each wake source completes a suspend/resume   #}
+{# cycle in (linux-qcom 6.18); deep aborts with "Wakeup pending" (EBUSY); #}
+{# no RTC wake: rtc0 has no settable wake alarm                           #}
+{% set TESTCASE_VARIABLES = {
+    "SUSPEND_MODES": {"button": ['s2idle']}
+} %}
+
 {# Device-specific test exclusions for meta-qcom project #}
 {% set EXCLUDED_TESTS = ['RTC_Validation'] %}
 

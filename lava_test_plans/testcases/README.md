@@ -50,11 +50,24 @@ there is nothing for `path:` to point at.
 
 ## Suspend and resume
 
-`suspend-resume.yaml` suspends the board to RAM once and has the lab wake it;
-one cycle per job, so a board that crashes in a cycle loses only that job.
-`SUSPEND_MODE` selects the mode (default `default`, the kernel's
-`/sys/power/mem_sleep` setting; also `s2idle`, `shallow` or `deep`); other
-values fail the job generation. `Pre_Suspend_Check` and `Resume_Check` from
+`suspend-resume.yaml` suspends the board to RAM and wakes it, once per mode
+the board is tested in. The modes are `default` (the kernel's
+`/sys/power/mem_sleep` setting), `s2idle`, `shallow` and `deep`; other
+values fail the job generation. A device lists its modes per wake source
+in `TESTCASE_VARIABLES`, the way it lists its FastRPC domains:
+
+```
+{% set TESTCASE_VARIABLES = {
+    "SUSPEND_MODES": {"button": ['s2idle', 'deep'], "rtc": ['deep']}
+} %}
+```
+
+The cycles for the job's `WAKE_SOURCE` run in that order in one job, each
+with results named after its mode (`Pre_Suspend_Check_s2idle`,
+`Resume_Check_s2idle`, ...). List only modes the board completes a cycle
+in: a mode that resets or hangs the board ends the job there. A device
+without modes for the wake source tests `default`; `SUSPEND_MODE` set in
+the variables tests that one mode instead. `Pre_Suspend_Check` and `Resume_Check` from
 qcom-linux-testkit (`TEST_DEFINITIONS_REPOSITORY`) run before and after the
 cycle: they tell a resume from a reboot and check the suspend statistics and
 the kernel log of the cycle.
