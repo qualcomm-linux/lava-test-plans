@@ -264,6 +264,16 @@ def test_sync_before_suspend(tmp_path):
     assert command.index("sync;") < command.index("echo mem > /sys/power/state")
 
 
+def test_sync_before_rtc_alarm(tmp_path):
+    # On a freshly flashed board the flush can take longer than the alarm
+    # is set ahead: sync first, so that the alarm cannot fire before the
+    # suspend and leave nothing to wake the board.
+    job = render(tmp_path, "deep", "WAKE_SOURCE: rtc\n")
+    (command,) = suspend_commands(job)
+    assert command.count("sync;") == 1
+    assert command.index("sync;") < command.index("echo 0 > $W")
+
+
 def test_prompt_without_boot_os_prompt(tmp_path):
     # A device without a BOOT_OS_PROMPT boots on the fallback prompt; the
     # hand-back step must wait for it as well.

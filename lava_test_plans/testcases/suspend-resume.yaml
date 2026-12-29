@@ -97,9 +97,11 @@
 {# that this info message reaches the console. The markers the job      #}
 {# prints once the write to /sys/power/state has returned (after the    #}
 {# resume, or at once if the write failed) need no shell prompt. The    #}
-{# arithmetic keeps the echo of the command from matching them. An RTC   #}
-{# wake clears rtc0's alarm and sets it last, once the mode is known to   #}
-{# be offered; a board without a settable alarm fails the job instead.    #}
+{# arithmetic keeps the echo of the command from matching them. The      #}
+{# sync comes first, as a long flush must not eat into the RTC alarm. An  #}
+{# RTC wake clears rtc0's alarm and sets it after the sync, once the mode #}
+{# is known to be offered; a board without a settable alarm fails the job #}
+{# instead.                                                               #}
 - test:
     interactive:
     - name: suspend-{{ mode }}
@@ -107,7 +109,7 @@
       - 'PM: suspend entry'
       script:
       - name: suspend-{{ mode }}-entry
-        command: '(sleep 5; {% if mode != "default" %}grep -qw {{ mode }} /sys/power/mem_sleep || { echo "lava-suspend-unsupported-$((2 + 1)): $(cat /sys/power/mem_sleep)"; exit; }; {% endif %}{% if wake_source == "rtc" %}W=/sys/class/rtc/rtc0/wakealarm; [ -w $W ] && echo 0 > $W && echo +{{ rtc_wake_seconds }} > $W || { echo "lava-rtc-unavailable-$((2 + 1)): $(ls /sys/class/rtc)"; exit; }; {% endif %}read level rest < /proc/sys/kernel/printk; echo 7 > /proc/sys/kernel/printk; sync; {% if mode != "default" %}echo {{ mode }} > /sys/power/mem_sleep && {% endif %}echo mem > /sys/power/state; ret=$?; echo $level > /proc/sys/kernel/printk; [ $ret = 0 ] && echo "lava-resumed-$((2 + 1))" || echo "lava-suspend-failed-$((2 + 1))") &'
+        command: '(sleep 5; {% if mode != "default" %}grep -qw {{ mode }} /sys/power/mem_sleep || { echo "lava-suspend-unsupported-$((2 + 1)): $(cat /sys/power/mem_sleep)"; exit; }; {% endif %}sync; {% if wake_source == "rtc" %}W=/sys/class/rtc/rtc0/wakealarm; [ -w $W ] && echo 0 > $W && echo +{{ rtc_wake_seconds }} > $W || { echo "lava-rtc-unavailable-$((2 + 1)): $(ls /sys/class/rtc)"; exit; }; {% endif %}read level rest < /proc/sys/kernel/printk; echo 7 > /proc/sys/kernel/printk; {% if mode != "default" %}echo {{ mode }} > /sys/power/mem_sleep && {% endif %}echo mem > /sys/power/state; ret=$?; echo $level > /proc/sys/kernel/printk; [ $ret = 0 ] && echo "lava-resumed-$((2 + 1))" || echo "lava-suspend-failed-$((2 + 1))") &'
         failures:
 {% if mode != "default" %}
         - message: 'lava-suspend-unsupported-3'
