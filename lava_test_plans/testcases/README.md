@@ -74,11 +74,20 @@ prints after the resume, and for the shell prompt the boot accepts
 The device dictionary must provide both user commands: `wake_up`, which
 wakes the board (a power button press or an equivalent lab signal), and
 `wait_resume`, a delay. Devices without them exclude the test plan with
-`EXCLUDED_TESTPLANS`.
+`EXCLUDED_TESTPLANS`. That is the default wake, `WAKE_SOURCE: button`.
+
+With `WAKE_SOURCE: rtc` the board's RTC wakes it instead, and no user
+command is needed: right before the suspend the job clears rtc0's wake
+alarm and sets it `RTC_WAKE_SECONDS` (default 30) seconds ahead, then
+waits for the resume marker. A board without a settable alarm on rtc0 ends
+the job with a `TestError` (`lava-rtc-unavailable-3`) before the suspend.
+The job name ends in the wake source (`suspend-resume-button`,
+`suspend-resume-rtc`).
 
 systemd-logind powers the board off on a power button press by default, so
-`Pre_Suspend_Check` takes a `systemd-inhibit` lock on the power key for
-`INHIBIT_POWER_KEY` seconds (default 300, enough for the whole cycle).
+for a button wake `Pre_Suspend_Check` takes a `systemd-inhibit` lock on the
+power key for `INHIBIT_POWER_KEY` seconds (default 300, enough for the whole
+cycle; an RTC wake leaves it out unless `INHIBIT_POWER_KEY` is set).
 Set it to an empty string for images without `systemd-inhibit`, where the
 lock would fail the `power-key-inhibited` check.
 

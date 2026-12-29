@@ -1,18 +1,23 @@
 {% extends "testcases/templates/master.jinja2" %}
 
-{# One suspend to RAM and resume, woken by the lab: Pre_Suspend_Check and  #}
-{# Resume_Check from qcom-linux-testkit record the state before the       #}
-{# suspend and check the cycle after it. The device needs the wake_up and #}
-{# wait_resume commands; devices without them exclude the test plan.      #}
+{# One suspend to RAM and resume: Pre_Suspend_Check and Resume_Check     #}
+{# from qcom-linux-testkit record the state before the suspend and check  #}
+{# the cycle after it. WAKE_SOURCE picks what wakes the board: "button"   #}
+{# (default) runs the device's wake_up and wait_resume commands, so       #}
+{# devices without them exclude the test plan; "rtc" sets an alarm on     #}
+{# rtc0 RTC_WAKE_SECONDS (default 30) seconds ahead before the suspend.   #}
 {# SUSPEND_MODE is written to /sys/power/mem_sleep before the suspend;    #}
 {# "default" keeps the kernel's. A mode the kernel does not list there    #}
 {# fails the job before the suspend. BOOT_OS_PROMPT is the shell prompt.  #}
 {# INHIBIT_POWER_KEY: seconds Pre_Suspend_Check keeps systemd-logind from  #}
 {# handling the power key, so that a wake_up that presses it does not      #}
 {# power the board off; empty for images without systemd-inhibit.         #}
-{% set test_name = "suspend-resume" %}
+{% set wake_source = WAKE_SOURCE|default("button") %}
+{% set test_name = "suspend-resume-" ~ wake_source %}
 {% set mode = SUSPEND_MODE|default("default") %}
-{% set inhibit_power_key = INHIBIT_POWER_KEY|default("300")|string %}
+{# Only a button wake needs the power key inhibited. #}
+{% set inhibit_power_key = INHIBIT_POWER_KEY|default("300" if wake_source == "button" else "")|string %}
+{% set rtc_wake_seconds = RTC_WAKE_SECONDS|default(30)|int %}
 {% set test_timeout = 20 %}
 {% set user_commands_timeout = user_commands_timeout|default(2) %}
 
@@ -46,6 +51,9 @@
 {% endmacro %}
 
 {% block test_target %}
+{% if wake_source not in ["button", "rtc"] %}
+{{ fail("WAKE_SOURCE: unknown wake source '" ~ wake_source ~ "', expected button or rtc") }}
+{% endif %}
 {% if mode not in ["default", "s2idle", "shallow", "deep"] %}
 {{ fail("SUSPEND_MODE: unknown mode '" ~ mode ~ "', expected default, s2idle, shallow or deep") }}
 {% endif %}
@@ -61,7 +69,9 @@
 {# that this info message reaches the console. The markers the job      #}
 {# prints once the write to /sys/power/state has returned (after the    #}
 {# resume, or at once if the write failed) need no shell prompt. The    #}
-{# arithmetic keeps the echo of the command from matching them.         #}
+{# arithmetic keeps the echo of the command from matching them. An RTC   #}
+{# wake clears rtc0's alarm and sets it last, once the mode is known to   #}
+{# be offered; a board without a settable alarm fails the job instead.    #}
 - test:
     interactive:
     - name: suspend-{{ mode }}
@@ -69,18 +79,24 @@
       - 'PM: suspend entry'
       script:
       - name: suspend-{{ mode }}-entry
-        command: '(sleep 5; {% if mode != "default" %}grep -qw {{ mode }} /sys/power/mem_sleep || { echo "lava-suspend-unsupported-$((2 + 1)): $(cat /sys/power/mem_sleep)"; exit; }; {% endif %}read level rest < /proc/sys/kernel/printk; echo 7 > /proc/sys/kernel/printk; sync; {% if mode != "default" %}echo {{ mode }} > /sys/power/mem_sleep && {% endif %}echo mem > /sys/power/state; ret=$?; echo $level > /proc/sys/kernel/printk; [ $ret = 0 ] && echo "lava-resumed-$((2 + 1))" || echo "lava-suspend-failed-$((2 + 1))") &'
+        command: '(sleep 5; {% if mode != "default" %}grep -qw {{ mode }} /sys/power/mem_sleep || { echo "lava-suspend-unsupported-$((2 + 1)): $(cat /sys/power/mem_sleep)"; exit; }; {% endif %}{% if wake_source == "rtc" %}W=/sys/class/rtc/rtc0/wakealarm; [ -w $W ] && echo 0 > $W && echo +{{ rtc_wake_seconds }} > $W || { echo "lava-rtc-unavailable-$((2 + 1)): $(ls /sys/class/rtc)"; exit; }; {% endif %}read level rest < /proc/sys/kernel/printk; echo 7 > /proc/sys/kernel/printk; sync; {% if mode != "default" %}echo {{ mode }} > /sys/power/mem_sleep && {% endif %}echo mem > /sys/power/state; ret=$?; echo $level > /proc/sys/kernel/printk; [ $ret = 0 ] && echo "lava-resumed-$((2 + 1))" || echo "lava-suspend-failed-$((2 + 1))") &'
         failures:
 {% if mode != "default" %}
         - message: 'lava-suspend-unsupported-3'
           exception: TestError
           error: '{{ mode }} not in /sys/power/mem_sleep'
 {% endif %}
+{% if wake_source == "rtc" %}
+        - message: 'lava-rtc-unavailable-3'
+          exception: TestError
+          error: 'no settable RTC wake alarm on rtc0'
+{% endif %}
         - message: 'lava-suspend-failed-3'
           exception: TestError
           error: 'echo mem > /sys/power/state failed'
     timeout:
       minutes: 1
+{% if wake_source == "button" %}
 {# wait_resume before wake_up lets the board finish suspending; the one #}
 {# after it lets the board resume before the next step.                #}
 - command:
@@ -95,6 +111,7 @@
     name: wait_resume
     timeout:
       minutes: {{ user_commands_timeout }}
+{% endif %}
 - test:
     interactive:
     - name: resume-{{ mode }}
@@ -118,6 +135,11 @@
       - name: shell-{{ mode }}-prompt
         command: ''
     timeout:
+{% if wake_source == "rtc" %}
+{# The alarm, then the resume. #}
+      minutes: {{ (rtc_wake_seconds + 59) // 60 + 2 }}
+{% else %}
       minutes: 2
+{% endif %}
 {{ testkit("resume-check-" ~ mode, "Runner/suites/Kernel/Baseport/Resume_Check/Resume_Check.yaml", "Resume_Check_" ~ mode) }}
 {% endblock test_target %}

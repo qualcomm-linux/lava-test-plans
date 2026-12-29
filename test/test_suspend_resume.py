@@ -1,8 +1,10 @@
+import os
 import shlex
 import subprocess
 import sys
 from unittest.mock import patch
 
+import pytest
 from ruamel.yaml import YAML
 
 from lava_test_plans.__main__ import main
@@ -281,3 +283,100 @@ def test_prompt_without_boot_os_prompt(tmp_path):
         if i["name"].startswith("shell-")
     ]
     assert shell["prompts"] == ["root@(.*):[/~]#"]
+
+
+def test_rtc_wake(tmp_path):
+    # An RTC wake needs no lab command: rtc0's alarm wakes the board, so the
+    # job waits longer for the resume and does not inhibit the power key.
+    job = render(tmp_path, "s2idle", "WAKE_SOURCE: rtc\n")
+    assert steps(job) == [
+        "pre-suspend-check-s2idle",
+        "suspend-s2idle",
+        "resume-s2idle",
+        "shell-s2idle",
+        "resume-check-s2idle",
+    ]
+    assert job["job_name"].endswith("-suspend-resume-rtc")
+    for d in definitions(job):
+        assert d["parameters"] == {"SUSPEND_MODE": "s2idle"}
+    (command,) = suspend_commands(job)
+    assert "echo +30 > $W" in command
+    assert "lava-rtc-unavailable-3" not in command
+    (entry,) = [
+        s
+        for action in job["actions"]
+        for i in action.get("test", {}).get("interactive", [])
+        for s in i["script"]
+        if s["name"].endswith("-entry")
+    ]
+    assert {
+        "message": "lava-rtc-unavailable-3",
+        "exception": "TestError",
+        "error": "no settable RTC wake alarm on rtc0",
+    } in entry["failures"]
+    resume = [
+        a["test"]
+        for a in job["actions"]
+        if any(
+            i["name"] == "resume-s2idle"
+            for i in a.get("test", {}).get("interactive", [])
+        )
+    ]
+    assert resume[0]["timeout"] == {"minutes": 3}
+
+
+def test_button_wake_is_the_default(tmp_path):
+    job = render(tmp_path, "s2idle")
+    assert job["job_name"].endswith("-suspend-resume-button")
+    assert "wake_up" in steps(job)
+    (command,) = suspend_commands(job)
+    assert "wakealarm" not in command
+
+
+def test_unknown_wake_source_fails_generation(tmp_path, caplog):
+    extra = tmp_path / "wake.yaml"
+    extra.write_text("WAKE_SOURCE: usb\n")
+    sys.argv = shlex.split(
+        f'lava_test_plans --dry-run --dry-run-path "{tmp_path}" '
+        f'--variables variables.ini "{extra}" --device-type qrb5165-rb5 '
+        "--test-case suspend-resume.yaml"
+    )
+    assert main() == 1
+    assert "WAKE_SOURCE: unknown wake source 'usb'" in caplog.text
+
+
+def run_rtc_suspend(tmp_path, alarm_writable):
+    job = render(tmp_path, "deep", "WAKE_SOURCE: rtc\n")
+    (command,) = suspend_commands(job)
+    files = {
+        "/sys/class/rtc/rtc0/wakealarm": "",
+        "/sys/power/mem_sleep": "s2idle [deep]\n",
+        "/sys/power/state": "",
+        "/proc/sys/kernel/printk": "1\t4\t1\t7\n",
+    }
+    for path, content in files.items():
+        stand_in = tmp_path / path.replace("/", "_")
+        stand_in.write_text(content)
+        command = command.replace(path, str(stand_in))
+    if not alarm_writable:
+        (tmp_path / "_sys_class_rtc_rtc0_wakealarm").chmod(0o444)
+    command = command.replace("ls /sys/class/rtc", "echo rtc0")
+    command = command.replace("sleep 5; ", "").removesuffix(" &")
+    out = subprocess.run(["sh", "-c", command], capture_output=True, text=True)
+    read = {p: (tmp_path / p.replace("/", "_")).read_text() for p in files}
+    return out.stdout, read
+
+
+def test_rtc_alarm_is_set_before_the_suspend(tmp_path):
+    out, read = run_rtc_suspend(tmp_path, True)
+    assert out == "lava-resumed-3\n"
+    assert read["/sys/class/rtc/rtc0/wakealarm"] == "+30\n"
+    assert read["/sys/power/state"] == "mem\n"
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root can write a read-only file")
+def test_no_rtc_alarm_stops_before_the_suspend(tmp_path):
+    out, read = run_rtc_suspend(tmp_path, False)
+    assert out == "lava-rtc-unavailable-3: rtc0\n"
+    assert read["/sys/power/state"] == ""
+    assert read["/sys/power/mem_sleep"] == "s2idle [deep]\n"
