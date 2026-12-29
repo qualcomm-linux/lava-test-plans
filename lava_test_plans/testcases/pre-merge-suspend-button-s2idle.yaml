@@ -1,0 +1,9 @@
+{# suspend-resume.yaml for the pre-merge plans: one s2idle cycle, #}
+{# woken by the power key (the device's wake_up command). #}
+{# Only a device that lists "s2idle" in SUSPEND_MODES["button"] gets #}
+{# this job; others render nothing and are skipped. #}
+{% set WAKE_SOURCE = "button" %}
+{% set SUSPEND_MODE = "s2idle" %}
+{% if SUSPEND_MODES is defined and SUSPEND_MODES is mapping and SUSPEND_MODE in SUSPEND_MODES.get(WAKE_SOURCE)|default([], true) %}
+{% extends "testcases/suspend-resume.yaml" %}
+{% endif %}

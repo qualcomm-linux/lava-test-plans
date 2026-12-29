@@ -296,7 +296,7 @@ def test_rtc_wake(tmp_path):
         "shell-s2idle",
         "resume-check-s2idle",
     ]
-    assert job["job_name"].endswith("-suspend-resume-rtc")
+    assert job["job_name"].endswith("-suspend-resume-rtc-s2idle")
     for d in definitions(job):
         assert d["parameters"] == {"SUSPEND_MODE": "s2idle"}
     (command,) = suspend_commands(job)
@@ -327,7 +327,7 @@ def test_rtc_wake(tmp_path):
 
 def test_button_wake_is_the_default(tmp_path):
     job = render(tmp_path, "s2idle")
-    assert job["job_name"].endswith("-suspend-resume-button")
+    assert job["job_name"].endswith("-suspend-resume-button-s2idle")
     assert "wake_up" in steps(job)
     (command,) = suspend_commands(job)
     assert "wakealarm" not in command
@@ -561,3 +561,61 @@ def test_suspend_modes_per_device(project, device_name, wake, expected_modes, tm
         for mode in expected_modes
         for check in ("pre-suspend-check", "resume-check")
     ]
+
+
+@pytest.mark.parametrize(
+    "project,plan,device_name,jobs",
+    [
+        (
+            "meta-qcom",
+            "meta-qcom/qcom-distro/pre-merge",
+            "qcs9100-ride",
+            {"button-s2idle", "button-deep", "rtc-s2idle", "rtc-deep"},
+        ),
+        (
+            "meta-qcom",
+            "meta-qcom/qcom-distro/pre-merge",
+            "iq-x7181-evk",
+            {"button-s2idle", "button-deep"},
+        ),
+        ("meta-qcom", "meta-qcom/qcom-distro/pre-merge", "iq-8275-evk", {"rtc-deep"}),
+        ("meta-qcom", "meta-qcom/qcom-distro/pre-merge", "monaco-ride", set()),
+        (
+            "qcom-deb-images",
+            "qcom-deb-images/debian/pre-merge",
+            "qcs6490-rb3gen2",
+            {"button-s2idle", "button-deep", "rtc-deep"},
+        ),
+        ("qcom-deb-images", "qcom-deb-images/debian/pre-merge", "qcs8300-ride", set()),
+    ],
+)
+def test_pre_merge_jobs_per_wake_source_and_mode(
+    project, plan, device_name, jobs, tmp_path
+):
+    # The pre-merge plans get a single-cycle suspend job per wake source and
+    # mode the device lists, and none for the others.
+    sys.argv = shlex.split(
+        f'lava_test_plans --dry-run --dry-run-path "{tmp_path}" '
+        f'--variables "variables.ini" '
+        f'--testplan-device-path "lava_test_plans/projects/{project}/devices" '
+        f'--device-type "{device_name}" --test-plan "{plan}"'
+    )
+    assert main() == 0
+    rendered = {
+        f"{wake}-{mode}"
+        for wake in ("button", "rtc")
+        for mode in ("s2idle", "deep")
+        if (tmp_path / device_name / f"pre-merge-suspend-{wake}-{mode}.yaml").exists()
+    }
+    assert rendered == jobs
+    for name in rendered:
+        wake, mode = name.split("-")
+        job = YAML(typ="safe").load(
+            open(tmp_path / device_name / f"pre-merge-suspend-{name}.yaml")
+        )
+        assert job["job_name"].endswith(f"-suspend-resume-{wake}-{mode}")
+        assert ("wake_up" in steps(job)) == (wake == "button")
+        assert [d["name"] for d in definitions(job)] == [
+            f"pre-suspend-check-{mode}",
+            f"resume-check-{mode}",
+        ]

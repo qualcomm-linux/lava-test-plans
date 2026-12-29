@@ -591,6 +591,11 @@ def main():
         lava_job = None
         try:
             lava_job = j2_env.get_template(test).render(context)
+            if not lava_job.strip():
+                # A test case may render nothing for a device it does not
+                # apply to, such as one without the modes it tests.
+                logger.info(f"{test}: no job for {args.device_type}, skipped")
+                continue
             lava_job = parse_template(lava_job)
             lava_jobs.append(lava_job)
 

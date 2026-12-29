@@ -104,6 +104,17 @@ cycle; an RTC wake leaves it out unless `INHIBIT_POWER_KEY` is set).
 Set it to an empty string for images without `systemd-inhibit`, where the
 lock would fail the `power-key-inhibited` check.
 
+The meta-qcom and qcom-deb-images pre-merge plans run it as one job per
+wake source and mode, each with a single cycle:
+`pre-merge-suspend-button-s2idle.yaml`, `pre-merge-suspend-button-deep.yaml`,
+`pre-merge-suspend-rtc-s2idle.yaml` and `pre-merge-suspend-rtc-deep.yaml`.
+A failed cycle can leave the board unable to suspend again, so a mode
+tested after it in the same job would not get a fair result. Only a device
+that lists the mode in `SUSPEND_MODES` for the wake source gets that job:
+for the others the test case renders nothing, and lava_test_plans skips it.
+So a board joins the suspend testing by listing its modes, with no
+`EXCLUDED_TESTPLANS` entries needed elsewhere.
+
 ## Tests that need lab setup
 
 Some entries carry an `include` condition and only end up in the job when the

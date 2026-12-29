@@ -1,0 +1,9 @@
+{# suspend-resume.yaml for the pre-merge plans: one deep cycle, #}
+{# woken by an RTC alarm. #}
+{# Only a device that lists "deep" in SUSPEND_MODES["rtc"] gets #}
+{# this job; others render nothing and are skipped. #}
+{% set WAKE_SOURCE = "rtc" %}
+{% set SUSPEND_MODE = "deep" %}
+{% if SUSPEND_MODES is defined and SUSPEND_MODES is mapping and SUSPEND_MODE in SUSPEND_MODES.get(WAKE_SOURCE)|default([], true) %}
+{% extends "testcases/suspend-resume.yaml" %}
+{% endif %}

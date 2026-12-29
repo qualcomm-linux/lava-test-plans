@@ -9,16 +9,19 @@
 {# the suspend.                                                           #}
 {# SUSPEND_MODES (usually from the device's TESTCASE_VARIABLES) maps a    #}
 {# wake source to the modes the board is tested in with it, in that       #}
-{# order; SUSPEND_MODE tests that single mode instead; without either,    #}
-{# "default" is tested. The mode is written to /sys/power/mem_sleep       #}
-{# before the suspend; "default" keeps the kernel's. A mode the kernel    #}
-{# does not list there fails the job before the suspend. BOOT_OS_PROMPT   #}
-{# is the shell prompt.                                                   #}
+{# order; SUSPEND_MODE tests that single mode instead and adds it to the #}
+{# job name; without either, "default" is tested. The mode is written to  #}
+{# /sys/power/mem_sleep before the suspend; "default" keeps the kernel's. #}
+{# A mode the kernel does not list there fails the job before the         #}
+{# suspend. BOOT_OS_PROMPT is the shell prompt.                           #}
 {# INHIBIT_POWER_KEY: seconds Pre_Suspend_Check keeps systemd-logind from  #}
 {# handling the power key, so that a wake_up that presses it does not      #}
 {# power the board off; empty for images without systemd-inhibit.         #}
 {% set wake_source = WAKE_SOURCE|default("button") %}
 {% set test_name = "suspend-resume-" ~ wake_source %}
+{% if SUSPEND_MODE is defined and SUSPEND_MODE %}
+{% set test_name = test_name ~ "-" ~ SUSPEND_MODE %}
+{% endif %}
 {% set suspend_modes = SUSPEND_MODES|default({}, true) %}
 {% if SUSPEND_MODE is defined and SUSPEND_MODE %}
 {% set modes = [SUSPEND_MODE] %}
