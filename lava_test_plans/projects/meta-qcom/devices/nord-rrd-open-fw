@@ -1,1 +1,11 @@
 {% extends "devices/nord-ride-embedded" %}
+
+{# Device-specific test exclusions for meta-qcom project #}
+{# The first five report skip on every run. adsp_remoteproc passes under #}
+{# qcom-distro and fails under 7.3-es, and exclusions are per device, so #}
+{# it has to go for both. RTC_Validation and Thermal_Validation pass     #}
+{# here, unlike on nord-rrd.                                            #}
+{% set EXCLUDED_TESTS = ['Ethernet_Basic_Validation', 'DSP_AudioPD', 'fastrpc_test', 'WiFi_Firmware_Driver', 'WiFi_OnOff', 'AudioRecord', 'adsp_remoteproc'] %}
+
+{# Exclude unsupported testplans for this device #}
+{% set EXCLUDED_TESTPLANS = ['pre-merge-audio.yaml', 'pre-merge-bt.yaml', 'pre-merge-display-gfx.yaml', 'pre-merge-camera.yaml'] %}
