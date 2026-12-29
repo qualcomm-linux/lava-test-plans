@@ -1,0 +1,32 @@
+{# error(SUSPEND_MODES): what is wrong with a SUSPEND_MODES value, or    #}
+{# nothing when it is valid: a mapping of wake source (button or rtc) to #}
+{# a non-empty list of modes, each default, s2idle, shallow or deep and  #}
+{# listed once. suspend-resume.yaml fails the generation on it, and the  #}
+{# pre-merge-suspend-*.yaml wrappers render that test case for a device  #}
+{# whose SUSPEND_MODES is invalid, so that a typo is an error instead of #}
+{# a job that is silently skipped.                                       #}
+{% macro error(suspend_modes) -%}
+{% set ns = namespace(error="") -%}
+{% if suspend_modes is not mapping -%}
+{% set ns.error = "SUSPEND_MODES: expected a mapping of wake source to modes, got '" ~ suspend_modes ~ "'" -%}
+{% else -%}
+{% for wake, modes in suspend_modes|dictsort -%}
+{% if ns.error -%}
+{% elif wake not in ["button", "rtc"] -%}
+{% set ns.error = "SUSPEND_MODES: unknown wake source '" ~ wake ~ "', expected button or rtc" -%}
+{% elif modes is string or modes is mapping or modes is not iterable or not modes -%}
+{% set ns.error = "SUSPEND_MODES: expected a list of modes for '" ~ wake ~ "', got '" ~ modes ~ "'" -%}
+{% else -%}
+{% for mode in modes -%}
+{% if ns.error -%}
+{% elif mode not in ["default", "s2idle", "shallow", "deep"] -%}
+{% set ns.error = "SUSPEND_MODES: unknown mode '" ~ mode ~ "' for '" ~ wake ~ "', expected default, s2idle, shallow or deep" -%}
+{% elif modes|select("equalto", mode)|list|length > 1 -%}
+{% set ns.error = "SUSPEND_MODES: mode '" ~ mode ~ "' is listed more than once for '" ~ wake ~ "'" -%}
+{% endif -%}
+{% endfor -%}
+{% endif -%}
+{% endfor -%}
+{% endif -%}
+{{ ns.error }}
+{%- endmacro %}

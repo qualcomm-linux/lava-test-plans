@@ -114,6 +114,9 @@ that lists the mode in `SUSPEND_MODES` for the wake source gets that job:
 for the others the test case renders nothing, and lava_test_plans skips it.
 So a board joins the suspend testing by listing its modes, with no
 `EXCLUDED_TESTPLANS` entries needed elsewhere.
+A `SUSPEND_MODES` that is not a mapping of `button`/`rtc` to lists of
+known modes stops the generation of these jobs, as it does for
+`suspend-resume.yaml`, instead of leaving the device untested.
 
 ## Tests that need lab setup
 

@@ -22,11 +22,11 @@
 {% if SUSPEND_MODE is defined and SUSPEND_MODE %}
 {% set test_name = test_name ~ "-" ~ SUSPEND_MODE %}
 {% endif %}
-{% set suspend_modes = SUSPEND_MODES|default({}, true) %}
+{% set suspend_modes = SUSPEND_MODES|default({}) %}
 {% if SUSPEND_MODE is defined and SUSPEND_MODE %}
 {% set modes = [SUSPEND_MODE] %}
 {% elif suspend_modes is mapping %}
-{% set modes = suspend_modes.get(wake_source)|default(["default"], true) %}
+{% set modes = suspend_modes.get(wake_source, ["default"]) %}
 {% else %}
 {% set modes = suspend_modes %}
 {% endif %}
@@ -34,7 +34,7 @@
 {% set inhibit_power_key = INHIBIT_POWER_KEY|default("300" if wake_source == "button" else "")|string %}
 {% set rtc_wake_seconds = RTC_WAKE_SECONDS|default(30)|int %}
 {# Each cycle takes up to 20 minutes, with all its step timeouts. #}
-{% set test_timeout = 20 * modes|length %}
+{% set test_timeout = 20 * (modes|length if modes is sequence else 1) %}
 {% set user_commands_timeout = user_commands_timeout|default(2) %}
 
 {% macro testkit(name, path, mode, expected, inhibit="") %}
@@ -72,18 +72,14 @@
 {% if wake_source not in ["button", "rtc"] %}
 {{ fail("WAKE_SOURCE: unknown wake source '" ~ wake_source ~ "', expected button or rtc") }}
 {% endif %}
-{% if suspend_modes is not mapping %}
-{{ fail("SUSPEND_MODES: expected a mapping of wake source to modes, got '" ~ suspend_modes ~ "'") }}
-{% endif %}
-{% if modes is string or modes is mapping or not modes %}
-{{ fail("SUSPEND_MODES: expected a list of modes for '" ~ wake_source ~ "', got '" ~ modes ~ "'") }}
+{% import "include/suspend-modes.jinja2" as suspend_modes_check %}
+{% set modes_error = suspend_modes_check.error(suspend_modes)|trim %}
+{% if modes_error %}
+{{ fail(modes_error) }}
 {% endif %}
 {% for mode in modes %}
 {% if mode not in ["default", "s2idle", "shallow", "deep"] %}
 {{ fail("SUSPEND_MODE: unknown mode '" ~ mode ~ "', expected default, s2idle, shallow or deep") }}
-{% endif %}
-{% if modes|select("equalto", mode)|list|length > 1 %}
-{{ fail("SUSPEND_MODES: mode '" ~ mode ~ "' is listed more than once") }}
 {% endif %}
 {% endfor %}
 {# The device template sets BOOT_OS_PROMPT, so read it here, not above. #}

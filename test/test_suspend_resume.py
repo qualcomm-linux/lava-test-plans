@@ -510,12 +510,82 @@ def render_fails(tmp_path, caplog, variables):
 
 def test_unknown_mode_in_the_list_fails_generation(tmp_path, caplog):
     log = render_fails(tmp_path, caplog, "SUSPEND_MODES:\n  button: [s2idle, mem]\n")
-    assert "SUSPEND_MODE: unknown mode 'mem'" in log
+    assert "SUSPEND_MODES: unknown mode 'mem' for 'button'" in log
 
 
 def test_repeated_mode_fails_generation(tmp_path, caplog):
     log = render_fails(tmp_path, caplog, "SUSPEND_MODES:\n  button: [deep, deep]\n")
-    assert "SUSPEND_MODES: mode 'deep' is listed more than once" in log
+    assert "SUSPEND_MODES: mode 'deep' is listed more than once for 'button'" in log
+
+
+@pytest.mark.parametrize(
+    "variables,message",
+    [
+        (
+            "SUSPEND_MODES:\n  buton: [deep]\n",
+            "SUSPEND_MODES: unknown wake source 'buton'",
+        ),
+        ("SUSPEND_MODES:\n  rtc: []\n", "expected a list of modes for 'rtc'"),
+        ("SUSPEND_MODES:\n  rtc:\n", "expected a list of modes for 'rtc'"),
+        (
+            "SUSPEND_MODES:\n",
+            "SUSPEND_MODES: expected a mapping of wake source to modes",
+        ),
+        # The other wake source's list is checked too.
+        (
+            "SUSPEND_MODES:\n  button: [s2idle]\n  rtc: [dep]\n",
+            "SUSPEND_MODES: unknown mode 'dep' for 'rtc'",
+        ),
+    ],
+)
+def test_invalid_suspend_modes_fail_generation(tmp_path, caplog, variables, message):
+    assert message in render_fails(tmp_path, caplog, variables)
+
+
+@pytest.mark.parametrize(
+    "variables,message",
+    [
+        ("SUSPEND_MODES: [s2idle, deep]\n", "expected a mapping of wake source"),
+        ("SUSPEND_MODES:\n  buton: [deep]\n", "unknown wake source 'buton'"),
+        ("SUSPEND_MODES:\n  button: deep\n", "expected a list of modes for 'button'"),
+        (
+            "SUSPEND_MODES:\n  button: [s2idle]\n  rtc: [dep]\n",
+            "unknown mode 'dep' for 'rtc'",
+        ),
+    ],
+)
+def test_pre_merge_job_with_invalid_suspend_modes_fails(
+    tmp_path, caplog, variables, message
+):
+    # A typo in SUSPEND_MODES must stop the generation, not skip the
+    # pre-merge job: the wrapper renders the test case, which rejects it.
+    extra = tmp_path / "modes.yaml"
+    extra.write_text(variables)
+    sys.argv = shlex.split(
+        f'lava_test_plans --dry-run --dry-run-path "{tmp_path}" '
+        f'--variables variables.ini "{extra}" --device-type qrb5165-rb5 '
+        "--test-case pre-merge-suspend-button-deep.yaml"
+    )
+    assert main() == 1
+    assert message in caplog.text
+    assert not (
+        tmp_path / "qrb5165-rb5" / "pre-merge-suspend-button-deep.yaml"
+    ).exists()
+
+
+def test_pre_merge_job_without_the_mode_is_skipped(tmp_path, caplog):
+    # A valid SUSPEND_MODES without the job's mode renders nothing.
+    extra = tmp_path / "modes.yaml"
+    extra.write_text("SUSPEND_MODES:\n  button: [s2idle]\n  rtc: [deep]\n")
+    sys.argv = shlex.split(
+        f'lava_test_plans --dry-run --dry-run-path "{tmp_path}" '
+        f'--variables variables.ini "{extra}" --device-type qrb5165-rb5 '
+        "--test-case pre-merge-suspend-button-deep.yaml"
+    )
+    assert main() == 0
+    assert not (
+        tmp_path / "qrb5165-rb5" / "pre-merge-suspend-button-deep.yaml"
+    ).exists()
 
 
 def test_mode_string_instead_of_list_fails_generation(tmp_path, caplog):
