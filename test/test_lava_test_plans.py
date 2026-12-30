@@ -204,6 +204,22 @@ def get_excluded_testplans(device_name):
     return getattr(device_module, "EXCLUDED_TESTPLANS", [])
 
 
+def get_skipped_suspend_testplans(device_name):
+    """The pre-merge suspend jobs render nothing for a wake source and
+    mode the device does not list in SUSPEND_MODES."""
+    template_dirs = ["lava_test_plans", "lava_test_plans/devices"]
+    j2_env = Environment(loader=FileSystemLoader(template_dirs))
+    device_module = j2_env.get_template(f"{device_name}").make_module()
+    variables = getattr(device_module, "TESTCASE_VARIABLES", {})
+    modes = variables.get("SUSPEND_MODES", {})
+    return [
+        f"pre-merge-suspend-{wake}-{mode}.yaml"
+        for wake in ("button", "rtc")
+        for mode in ("s2idle", "deep")
+        if mode not in (modes.get(wake) or [])
+    ]
+
+
 # Test configuration
 test_devices = ["qcs615-ride", "rb3gen2-core-kit", "iq-9075-evk"]
 exclusion_variable_input_file = "variables.ini"
@@ -222,6 +238,9 @@ def test_template_count_with_exclusions(device_name, tmp_path):
 
     full_device_name = f"projects/meta-qcom/devices/{device_name}"
     excluded = get_excluded_testplans(full_device_name)
+    excluded += [
+        t for t in get_skipped_suspend_testplans(full_device_name) if t not in excluded
+    ]
     expected_count = total_testplans - len(excluded)
 
     # Use temporary directory for isolated output

@@ -1,8 +1,12 @@
 {% extends "devices/qrb2210-rb1" %}
 
 {# Device-specific values exported to testcase templates #}
+{# SUSPEND_MODES: the modes each wake source completes a suspend/resume #}
+{# cycle in (linux-qcom 6.18); deep fails to enter (the write to        #}
+{# /sys/power/state fails)                                              #}
 {% set TESTCASE_VARIABLES = {
-    "FASTRPC_DOMAINS": ['adsp']
+    "FASTRPC_DOMAINS": ['adsp'],
+    "SUSPEND_MODES": {"button": ['s2idle'], "rtc": ['s2idle']}
 } %}
 
 {# Device-specific test exclusions for meta-qcom project #}

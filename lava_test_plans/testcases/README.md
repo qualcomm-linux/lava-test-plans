@@ -50,11 +50,24 @@ there is nothing for `path:` to point at.
 
 ## Suspend and resume
 
-`suspend-resume.yaml` suspends the board to RAM once and has the lab wake it;
-one cycle per job, so a board that crashes in a cycle loses only that job.
-`SUSPEND_MODE` selects the mode (default `default`, the kernel's
-`/sys/power/mem_sleep` setting; also `s2idle`, `shallow` or `deep`); other
-values fail the job generation. `Pre_Suspend_Check` and `Resume_Check` from
+`suspend-resume.yaml` suspends the board to RAM and wakes it, once per mode
+the board is tested in. The modes are `default` (the kernel's
+`/sys/power/mem_sleep` setting), `s2idle`, `shallow` and `deep`; other
+values fail the job generation. A device lists its modes per wake source
+in `TESTCASE_VARIABLES`, the way it lists its FastRPC domains:
+
+```
+{% set TESTCASE_VARIABLES = {
+    "SUSPEND_MODES": {"button": ['s2idle', 'deep'], "rtc": ['deep']}
+} %}
+```
+
+The cycles for the job's `WAKE_SOURCE` run in that order in one job, each
+with results named after its mode (`Pre_Suspend_Check_s2idle`,
+`Resume_Check_s2idle`, ...). List only modes the board completes a cycle
+in: a mode that resets or hangs the board ends the job there. A device
+without modes for the wake source tests `default`; `SUSPEND_MODE` set in
+the variables tests that one mode instead. `Pre_Suspend_Check` and `Resume_Check` from
 qcom-linux-testkit (`TEST_DEFINITIONS_REPOSITORY`) run before and after the
 cycle: they tell a resume from a reboot and check the suspend statistics and
 the kernel log of the cycle.
@@ -74,7 +87,36 @@ prints after the resume, and for the shell prompt the boot accepts
 The device dictionary must provide both user commands: `wake_up`, which
 wakes the board (a power button press or an equivalent lab signal), and
 `wait_resume`, a delay. Devices without them exclude the test plan with
-`EXCLUDED_TESTPLANS`.
+`EXCLUDED_TESTPLANS`. That is the default wake, `WAKE_SOURCE: button`.
+
+With `WAKE_SOURCE: rtc` the board's RTC wakes it instead, and no user
+command is needed: right before the suspend the job clears rtc0's wake
+alarm and sets it `RTC_WAKE_SECONDS` (default 30) seconds ahead, then
+waits for the resume marker. A board without a settable alarm on rtc0 ends
+the job with a `TestError` (`lava-rtc-unavailable-3`) before the suspend.
+The job name ends in the wake source (`suspend-resume-button`,
+`suspend-resume-rtc`).
+
+systemd-logind powers the board off on a power button press by default, so
+for a button wake `Pre_Suspend_Check` takes a `systemd-inhibit` lock on the
+power key for `INHIBIT_POWER_KEY` seconds (default 300, enough for the whole
+cycle; an RTC wake leaves it out unless `INHIBIT_POWER_KEY` is set).
+Set it to an empty string for images without `systemd-inhibit`, where the
+lock would fail the `power-key-inhibited` check.
+
+The meta-qcom and qcom-deb-images pre-merge plans run it as one job per
+wake source and mode, each with a single cycle:
+`pre-merge-suspend-button-s2idle.yaml`, `pre-merge-suspend-button-deep.yaml`,
+`pre-merge-suspend-rtc-s2idle.yaml` and `pre-merge-suspend-rtc-deep.yaml`.
+A failed cycle can leave the board unable to suspend again, so a mode
+tested after it in the same job would not get a fair result. Only a device
+that lists the mode in `SUSPEND_MODES` for the wake source gets that job:
+for the others the test case renders nothing, and lava_test_plans skips it.
+So a board joins the suspend testing by listing its modes, with no
+`EXCLUDED_TESTPLANS` entries needed elsewhere.
+A `SUSPEND_MODES` that is not a mapping of `button`/`rtc` to lists of
+known modes stops the generation of these jobs, as it does for
+`suspend-resume.yaml`, instead of leaving the device untested.
 
 ## Tests that need lab setup
 

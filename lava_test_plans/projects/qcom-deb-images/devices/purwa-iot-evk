@@ -1,5 +1,13 @@
 {% extends "devices/purwa-iot-evk" %}
 
+{# Device-specific values exported to testcase templates #}
+{# SUSPEND_MODES: the modes each wake source completes a suspend/resume   #}
+{# cycle in (linux-qcom 6.18); deep aborts with "Wakeup pending" (EBUSY); #}
+{# no RTC wake: rtc0 has no settable wake alarm                           #}
+{% set TESTCASE_VARIABLES = {
+    "SUSPEND_MODES": {"button": ['s2idle']}
+} %}
+
 {# the spinor + ufs flashing stages come from the common device #}
 {% set qdl_image_dir = "flash_purwa-iot-evk_ufs" %}
 {% set qdl_rootfs_image = "disk-ufs.img2" %}

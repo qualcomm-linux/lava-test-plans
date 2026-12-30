@@ -1,8 +1,12 @@
 {% extends "devices/lemans-evk" %}
 
 {# Device-specific values exported to testcase templates #}
+{# SUSPEND_MODES: the modes each wake source completes a suspend/resume   #}
+{# cycle in (linux-qcom 6.18); deep resets the board (PSHOLD) with either #}
+{# wake source                                                            #}
 {% set TESTCASE_VARIABLES = {
-    "FASTRPC_DOMAINS": ['adsp', 'cdsp', 'cdsp1', 'gdsp0', 'gdsp1']
+    "FASTRPC_DOMAINS": ['adsp', 'cdsp', 'cdsp1', 'gdsp0', 'gdsp1'],
+    "SUSPEND_MODES": {"button": ['s2idle'], "rtc": ['s2idle']}
 } %}
 
 {# the debian image is flashed over ufs only; the common device flashes the #}

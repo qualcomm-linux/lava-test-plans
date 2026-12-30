@@ -1,0 +1,12 @@
+{# suspend-resume.yaml for the pre-merge plans: one deep cycle, #}
+{# woken by the power key (the device's wake_up command). #}
+{# Only a device that lists "deep" in SUSPEND_MODES["button"] gets #}
+{# this job; others render nothing and are skipped. A SUSPEND_MODES #}
+{# that suspend-resume.yaml rejects renders it anyway, so that the #}
+{# error stops the generation instead of skipping the job. #}
+{% import "include/suspend-modes.jinja2" as suspend_modes %}
+{% set WAKE_SOURCE = "button" %}
+{% set SUSPEND_MODE = "deep" %}
+{% if SUSPEND_MODES is defined and (suspend_modes.error(SUSPEND_MODES)|trim or SUSPEND_MODE in SUSPEND_MODES.get(WAKE_SOURCE, [])) %}
+{% extends "testcases/suspend-resume.yaml" %}
+{% endif %}
